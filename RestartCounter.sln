@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestartCounter", "src\RestartCounter\RestartCounter.csproj", "{EBA4548B-F596-478D-A721-1AA63D05477E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestartCounter.Tests", "tests\RestartCounter.Tests\RestartCounter.Tests.csproj", "{71A3B430-F0A0-45CC-8931-4BBFB23C2E26}"
+EndProject
+Global
+    GlobalSection(SolutionConfigurationPlatforms) = preSolution
+        Debug|Any CPU = Debug|Any CPU
+        Release|Any CPU = Release|Any CPU
+    EndGlobalSection
+    GlobalSection(ProjectConfigurationPlatforms) = postSolution
+        {EBA4548B-F596-478D-A721-1AA63D05477E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+        {EBA4548B-F596-478D-A721-1AA63D05477E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+        {EBA4548B-F596-478D-A721-1AA63D05477E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+        {EBA4548B-F596-478D-A721-1AA63D05477E}.Release|Any CPU.Build.0 = Release|Any CPU
+        {71A3B430-F0A0-45CC-8931-4BBFB23C2E26}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+        {71A3B430-F0A0-45CC-8931-4BBFB23C2E26}.Debug|Any CPU.Build.0 = Debug|Any CPU
+        {71A3B430-F0A0-45CC-8931-4BBFB23C2E26}.Release|Any CPU.ActiveCfg = Release|Any CPU
+        {71A3B430-F0A0-45CC-8931-4BBFB23C2E26}.Release|Any CPU.Build.0 = Release|Any CPU
+    EndGlobalSection
+EndGlobal

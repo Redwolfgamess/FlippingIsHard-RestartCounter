@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/RestartCounter/TodayCounter.cs" Link="Source/TodayCounter.cs" />
+    <Compile Include="../../src/RestartCounter/HotkeyMonitor.cs" Link="Source/HotkeyMonitor.cs" />
+    <Compile Include="../../src/RestartCounter/OverlayServer.cs" Link="Source/OverlayServer.cs" />
+    <EmbeddedResource Include="../../assets/overlay.html" LogicalName="RestartCounter.overlay.html" />
+  </ItemGroup>
+</Project>
