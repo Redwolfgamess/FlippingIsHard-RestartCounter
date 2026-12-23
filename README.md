@@ -126,7 +126,3 @@ The Unity component samples game state on the main thread. It updates the daily 
 ## License
 
 The plugin source is available under the [MIT License](LICENSE). Flipping is Hard, BepInEx, Unity, and their respective components remain the property of their owners.
-
-## Publishing
-
-See [catalog submission instructions](catalog/README.md) for the FIH Mod Catalog entry and release steps. Release details are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
