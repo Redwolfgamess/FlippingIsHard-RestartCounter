@@ -9,6 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace RestartCounter;
 
+/// <summary>Reads Unity state on the main thread and publishes it to the counter and overlay.</summary>
 public sealed class RestartCounterBehaviour : MonoBehaviour
 {
     public RestartCounterBehaviour(IntPtr pointer) : base(pointer) { }
@@ -25,9 +26,16 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
     private bool lastVisible;
     private string lastError;
     private GameOverlay gameOverlay;
+    private readonly GameFontAtlas gameFontAtlas = new GameFontAtlas();
+    private int ownerGeneration;
+    private bool stopped;
+
+    [HideFromIl2Cpp]
+    internal void Initialize(int generation) => ownerGeneration = generation;
 
     public void Update()
     {
+        if (stopped) return;
         HotkeyAction actions = RestartCounterPlugin.Hotkey?.Consume() ?? HotkeyAction.None;
         bool reset = (actions & HotkeyAction.Reset) != 0;
         bool toggle = (actions & HotkeyAction.ToggleGameUI) != 0;
@@ -49,9 +57,11 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
         bool visible = IsGameVisible();
         int? freshTotal = ReadTotal();
         UpdateToday(settings, freshTotal, reset);
-        TextMeshProUGUI timerText = ReadTimerStyle();
-        UpdateGameOverlay(settings, visible, timerText);
-        RestartCounterPlugin.Server?.SetState(visible, settings.Today.Count, totalCount, fontVh, fontName);
+        TextMeshProUGUI timerText = ReadTimerStyle(visible, now);
+        string displayText = CounterText.Format(settings.TextTemplate, settings.Today.Count, totalCount);
+        string displayHeader = CounterText.Format(settings.Header, settings.Today.Count, totalCount);
+        UpdateGameOverlay(settings, visible, timerText, displayText, displayHeader);
+        RestartCounterPlugin.Server?.SetState(visible, settings.Today.Count, totalCount, fontVh, fontName, displayText, displayHeader);
 
         if (visible != lastVisible)
         {
@@ -60,7 +70,8 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
         }
     }
 
-    // These helpers use managed plugin types and stay outside the injected IL2CPP API.
+    // The injected component exposes Unity callbacks to IL2CPP. Hide managed helpers
+    // whose parameters or return types cannot be represented in the game domain.
     [HideFromIl2Cpp]
     private void ToggleGameUi(CounterSettings settings)
     {
@@ -141,13 +152,14 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
                 RestartCounterPlugin.Logger?.LogInfo("Today's restart count reset.");
             }
             else changed = settings.Today.Observe(freshTotal, DateTime.Now);
+            // Persist only transitions so the sampling loop does not write to disk twice a second.
             if (changed) settings.SaveToday();
         }
         catch (Exception ex) { Error("Today counter", ex); }
     }
 
     [HideFromIl2Cpp]
-    private TextMeshProUGUI ReadTimerStyle()
+    private TextMeshProUGUI ReadTimerStyle(bool visible, float now)
     {
         if (timer == null) return null;
         try
@@ -160,6 +172,10 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
                     fontVh = Math.Max(1f, Math.Min(15f, 100f * source.fontSize * scale / Screen.height));
                 if (source.font != null)
                     fontName = source.font.faceInfo.familyName ?? "";
+                var server = RestartCounterPlugin.Server;
+                if (visible && server != null && !server.HasCustomFont)
+                    gameFontAtlas.Update(source.font, (source.fontStyle & FontStyles.Bold) != 0,
+                        RestartCounterPlugin.Settings.TextTemplate, RestartCounterPlugin.Settings.Header, now, server);
             }
             return source;
         }
@@ -167,18 +183,17 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
     }
 
     [HideFromIl2Cpp]
-    private void UpdateGameOverlay(CounterSettings settings, bool visible, TextMeshProUGUI timerText)
+    private void UpdateGameOverlay(CounterSettings settings, bool visible, TextMeshProUGUI timerText,
+        string displayText, string displayHeader)
     {
         try
         {
             if (visible && settings.GameUiEnabled)
             {
                 if (gameOverlay == null) gameOverlay = new GameOverlay();
-                string text = "Restarts Today - " + settings.Today.Count + "/" +
-                              (totalCount.HasValue ? totalCount.Value.ToString() : "—");
-                gameOverlay.Set(true, text, timerText);
+                gameOverlay.Set(true, displayText, displayHeader, timerText);
             }
-            else gameOverlay?.Set(false, null, null);
+            else gameOverlay?.Set(false, null, null, null);
         }
         catch (Exception ex) { Error("Game UI", ex); }
     }
@@ -192,10 +207,22 @@ public sealed class RestartCounterBehaviour : MonoBehaviour
         RestartCounterPlugin.Logger?.LogWarning(message);
     }
 
+    [HideFromIl2Cpp]
+    internal void Shutdown()
+    {
+        if (stopped) return;
+        stopped = true;
+        try { gameOverlay?.Dispose(); }
+        finally
+        {
+            gameOverlay = null;
+            gameFontAtlas.Dispose();
+        }
+    }
+
     public void OnDestroy()
     {
-        gameOverlay?.Dispose();
-        gameOverlay = null;
-        RestartCounterPlugin.DisposeServices();
+        try { Shutdown(); }
+        finally { RestartCounterPlugin.OnBehaviourDestroyed(ownerGeneration); }
     }
 }

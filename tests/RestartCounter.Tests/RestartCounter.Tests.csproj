@@ -5,8 +5,17 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/RestartCounter/TodayCounter.cs" Link="Source/TodayCounter.cs" />
+    <Compile Include="../../src/RestartCounter/CounterText.cs" Link="Source/CounterText.cs" />
     <Compile Include="../../src/RestartCounter/HotkeyMonitor.cs" Link="Source/HotkeyMonitor.cs" />
+    <Compile Include="../../src/RestartCounter/HotkeyBinding.cs" Link="Source/HotkeyBinding.cs" />
+    <Compile Include="../../src/RestartCounter/HotkeyDetector.cs" Link="Source/HotkeyDetector.cs" />
     <Compile Include="../../src/RestartCounter/OverlayServer.cs" Link="Source/OverlayServer.cs" />
+    <Compile Include="../../src/RestartCounter/OverlayAssets.cs" Link="Source/OverlayAssets.cs" />
+    <Compile Include="../../src/RestartCounter/PluginInfo.cs" Link="Source/PluginInfo.cs" />
+    <Compile Include="../../src/RestartCounter/FontAtlasSnapshot.cs" Link="Source/FontAtlasSnapshot.cs" />
+    <Compile Include="../../src/RestartCounter/RgbaPngEncoder.cs" Link="Source/RgbaPngEncoder.cs" />
     <EmbeddedResource Include="../../assets/overlay.html" LogicalName="RestartCounter.overlay.html" />
+    <EmbeddedResource Include="../../assets/overlay.js" LogicalName="RestartCounter.overlay.js" />
+    <EmbeddedResource Include="../../assets/overlay-refresh.js" LogicalName="RestartCounter.overlay-refresh.js" />
   </ItemGroup>
 </Project>

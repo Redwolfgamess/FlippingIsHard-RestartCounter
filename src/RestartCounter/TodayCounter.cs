@@ -3,6 +3,7 @@ using System.Globalization;
 
 namespace RestartCounter;
 
+/// <summary>Derives the daily count from changes in the game's lifetime restart statistic.</summary>
 internal sealed class TodayCounter
 {
     public string Date { get; private set; }
@@ -18,6 +19,7 @@ internal sealed class TodayCounter
 
     private static string Day(DateTime now) => now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+    /// <summary>Returns whether the persisted counter state changed.</summary>
     public bool Observe(int? total, DateTime now)
     {
         string day = Day(now);
@@ -33,7 +35,7 @@ internal sealed class TodayCounter
         if (!total.HasValue || total.Value < 0 || total.Value <= LastTotal) return false;
         if (LastTotal >= 0 && total.Value > LastTotal)
             Count = (int)Math.Min(int.MaxValue, (long)Count + total.Value - LastTotal);
-        // Ctrl+K explicitly rebases the counter if the lifetime total was reset.
+        // The reset shortcut explicitly rebases the counter if the lifetime total was reset.
         LastTotal = total.Value;
         return true;
     }

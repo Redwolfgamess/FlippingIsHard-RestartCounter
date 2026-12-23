@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
-  #counter {
+  .overlay {
     display: none;
     position: absolute;
     top: 1.1vh;
     left: 0;
     width: 100%;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+  }
+  #text-overlay {
     text-align: center;
     color: #fff;
     font-family: "Arial Black", Impact, sans-serif;
@@ -20,38 +25,19 @@
     white-space: nowrap;
     text-shadow: 1px 2px 2px #000, -1px -1px 1px #000;
   }
+  #header { display: none; }
+  #game-header { display: none; }
 </style>
 </head>
 <body>
-<div id="counter"></div>
-<script>
-  const endpoint = "http://127.0.0.1:17864";
-  const counter = document.getElementById("counter");
-  let customFont;
-  async function poll() {
-    try {
-      const response = await fetch(endpoint + "/state", { cache: "no-store" });
-      if (!response.ok) throw new Error("Counter unavailable");
-      const state = await response.json();
-      if (state.customFont && !customFont) {
-        customFont = new FontFace("RestartOverlayCustom", 'url("' + endpoint + '/font")');
-        customFont.load().then(font => document.fonts.add(font)).catch(() => {});
-      }
-      if (Number.isFinite(state.fontVh)) counter.style.fontSize = state.fontVh + "vh";
-      const gameFont = state.fontName ? JSON.stringify(state.fontName) + "," : "";
-      counter.style.fontFamily = (state.customFont ? '"RestartOverlayCustom",' : "") +
-        gameFont + '"Arial Black", Impact, sans-serif';
-      const today = Number.isInteger(state.todayCount) ? state.todayCount : 0;
-      const total = Number.isInteger(state.totalCount) ? state.totalCount : "—";
-      counter.textContent = "Restarts Today - " + today + "/" + total;
-      counter.style.display = state.visible ? "block" : "none";
-    } catch (_) {
-      counter.style.display = "none";
-    }
-    // Schedule after the response completes to avoid overlapping requests.
-    setTimeout(poll, 500);
-  }
-  poll();
-</script>
+<div id="text-overlay" class="overlay">
+  <div id="header"></div>
+  <div id="counter"></div>
+</div>
+<div id="atlas-overlay" class="overlay" aria-hidden="true">
+  <canvas id="game-header"></canvas>
+  <canvas id="game-counter"></canvas>
+</div>
+<script src="/overlay.js"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -11,47 +11,54 @@ using System.Threading.Tasks;
 
 namespace RestartCounter;
 
+/// <summary>Serves overlay assets and managed state over a loopback TCP listener.</summary>
 internal sealed class OverlayServer : IDisposable
 {
     private readonly int port;
-    private readonly string folder;
-    private readonly string fontPath;
-    private readonly byte[] defaultHtml;
+    private readonly OverlayAssets assets;
     private readonly TcpListener listener;
+    private readonly ConcurrentDictionary<TcpClient, byte> clients = new ConcurrentDictionary<TcpClient, byte>();
+    private Task listenTask;
+    private int disposed;
     // Publish an immutable JSON snapshot so HTTP workers never read Unity objects.
     private volatile string state = "{\"visible\":false,\"count\":null}";
+    private volatile FontAtlasSnapshot fontAtlas;
+    private volatile string fontCaptureStatus = "Waiting for the timer font";
     private volatile bool stopped;
+
+    public bool HasCustomFont => assets.Current.Font != null;
 
     public OverlayServer(string folder, int port = 17864)
     {
         this.port = port;
         // OBS runs locally. Loopback keeps the game state off the network.
         listener = new TcpListener(IPAddress.Loopback, port);
-        this.folder = string.IsNullOrEmpty(folder) ? AppContext.BaseDirectory : folder;
-        foreach (string extension in new[] { "woff2", "ttf", "otf" })
-        {
-            string candidate = Path.Combine(this.folder, "overlay-font." + extension);
-            if (File.Exists(candidate)) { fontPath = candidate; break; }
-        }
-        using var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("RestartCounter.overlay.html");
-        if (resource == null) throw new InvalidOperationException("Embedded overlay missing.");
-        using var buffer = new MemoryStream();
-        resource.CopyTo(buffer);
-        defaultHtml = buffer.ToArray();
+        assets = new OverlayAssets(string.IsNullOrEmpty(folder) ? AppContext.BaseDirectory : folder);
+        SetState(false, 0, null, 3.7f, "", "");
     }
 
     public void Start()
     {
         listener.Start(16);
-        _ = Task.Run(Listen);
+        listenTask = Task.Run(Listen);
     }
 
-    public void SetState(bool visible, int todayCount, int? totalCount, float fontVh, string fontName)
+    public void SetState(bool visible, int todayCount, int? totalCount, float fontVh, string fontName,
+        string displayText, string displayHeader = "")
     {
+        var atlas = fontAtlas;
+        var overlay = assets.Current;
         state = JsonSerializer.Serialize(new {
-            visible, todayCount, totalCount, count = totalCount, fontVh, fontName, customFont = fontPath != null
+            visible, todayCount, totalCount, count = totalCount, fontVh, fontName, displayText, displayHeader,
+            headerScale = CounterText.HeaderScale,
+            customFont = overlay.Font != null, fontAtlasVersion = atlas?.Version,
+            fontCaptureStatus = overlay.Font != null ? "Using custom font" : fontCaptureStatus,
+            overlayRevision = overlay.Revision
         });
     }
+
+    public void SetFontAtlas(FontAtlasSnapshot atlas) => fontAtlas = atlas;
+    public void SetFontCaptureStatus(string status) => fontCaptureStatus = status;
 
     private async Task Listen()
     {
@@ -60,11 +67,25 @@ internal sealed class OverlayServer : IDisposable
             try
             {
                 var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
-                _ = Task.Run(() => Handle(client));
+                clients.TryAdd(client, 0);
+                if (stopped)
+                {
+                    client.Dispose();
+                    clients.TryRemove(client, out _);
+                    return;
+                }
+                // Request parsing uses synchronous streams, so keep it off the accept loop.
+                _ = Task.Run(() => HandleTracked(client));
             }
             catch (Exception) when (stopped) { return; }
             catch (SocketException) { await Task.Delay(250).ConfigureAwait(false); }
         }
+    }
+
+    private void HandleTracked(TcpClient client)
+    {
+        try { Handle(client); }
+        finally { clients.TryRemove(client, out _); }
     }
 
     private void Handle(TcpClient client)
@@ -76,6 +97,7 @@ internal sealed class OverlayServer : IDisposable
                 client.ReceiveTimeout = 2000;
                 client.SendTimeout = 2000;
                 using var stream = client.GetStream();
+                // Bound header reads and timeouts for a small local HTTP endpoint.
                 byte[] request = new byte[8192];
                 int length = 0;
                 while (length < request.Length)
@@ -101,7 +123,7 @@ internal sealed class OverlayServer : IDisposable
                     return;
                 }
                 string path = first[1].Split('?')[0];
-                if (first[0] == "OPTIONS" && (path == "/state" || path == "/font"))
+                if (first[0] == "OPTIONS" && (path == "/state" || path == "/font" || path.StartsWith("/font-atlas/", StringComparison.Ordinal)))
                 {
                     Reply(stream, 204, "No Content", "text/plain", Array.Empty<byte>());
                     return;
@@ -111,32 +133,37 @@ internal sealed class OverlayServer : IDisposable
                     Reply(stream, 405, "Method Not Allowed", "text/plain", Array.Empty<byte>());
                     return;
                 }
-                if (path == "/state")
+                var atlas = fontAtlas;
+                var overlay = assets.Current;
+                if (atlas != null && path == "/font-atlas/" + atlas.Version + ".png")
+                    Reply(stream, 200, "OK", "image/png", atlas.Png);
+                else if (atlas != null && path == "/font-atlas/" + atlas.Version + ".json")
+                    Reply(stream, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(atlas.Json));
+                else if (path == "/state")
                     Reply(stream, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(state));
+                else if (path == "/overlay.js")
+                    Reply(stream, 200, "OK", "text/javascript; charset=utf-8", overlay.Script);
+                else if (path == "/overlay-refresh.js")
+                    Reply(stream, 200, "OK", "text/javascript; charset=utf-8", overlay.RefreshScript);
+                else if (path == "/overlay-revision")
+                    Reply(stream, 200, "OK", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(overlay.Revision));
                 else if (path == "/")
-                {
-                    string custom = Path.Combine(folder, "overlay.html");
-                    Reply(stream, 200, "OK", "text/html; charset=utf-8",
-                        File.Exists(custom) ? File.ReadAllBytes(custom) : defaultHtml);
-                }
-                else if (path == "/font" && fontPath != null && File.Exists(fontPath))
-                {
-                    string extension = Path.GetExtension(fontPath).ToLowerInvariant();
-                    string mime = extension == ".woff2" ? "font/woff2" :
-                                  extension == ".otf" ? "font/otf" : "font/ttf";
-                    Reply(stream, 200, "OK", mime, File.ReadAllBytes(fontPath));
-                }
+                    Reply(stream, 200, "OK", "text/html; charset=utf-8", overlay.Html);
+                else if (path == "/font" && overlay.Font != null)
+                    Reply(stream, 200, "OK", overlay.FontContentType, overlay.Font);
                 else Reply(stream, 404, "Not Found", "text/plain", Array.Empty<byte>());
             }
             catch (IOException) { }
             catch (SocketException) { }
             catch (UnauthorizedAccessException) { }
+            catch (ObjectDisposedException) when (stopped) { }
         }
     }
 
     private static void Reply(NetworkStream stream, int code, string reason, string type, byte[] body)
     {
         // OBS can load custom overlays from a local file, whose browser origin is "null".
+        // State and assets can change during a session, so responses bypass the HTTP cache.
         string headers = "HTTP/1.1 " + code.ToString(CultureInfo.InvariantCulture) + " " + reason + "\r\n" +
             "Content-Type: " + type + "\r\n" +
             "Content-Length: " + body.Length.ToString(CultureInfo.InvariantCulture) + "\r\n" +
@@ -152,7 +179,19 @@ internal sealed class OverlayServer : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         stopped = true;
-        listener.Stop();
+        try
+        {
+            listener.Stop();
+            foreach (var client in clients.Keys) client.Dispose();
+            if (listenTask != null && !listenTask.Wait(1000))
+                throw new TimeoutException("Overlay listener did not stop in time.");
+            // No new clients can be accepted after the listener has stopped.
+            foreach (var client in clients.Keys) client.Dispose();
+            if (!SpinWait.SpinUntil(() => clients.IsEmpty, 1000))
+                throw new TimeoutException("Overlay request handlers did not stop in time.");
+        }
+        finally { assets.Dispose(); }
     }
 }

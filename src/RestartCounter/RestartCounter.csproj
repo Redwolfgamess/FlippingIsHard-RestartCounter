@@ -3,7 +3,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>RestartCounter</AssemblyName>
     <RootNamespace>RestartCounter</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>1.6.7</Version>
     <Description>Restart counter and OBS overlay for Flipping is Hard.</Description>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <GameDir Condition="'$(GameDir)' == ''">$(FIH_GAME_DIR)</GameDir>
@@ -23,7 +23,10 @@
     <Reference Include="UnityEngine.UI" HintPath="$(BepInExDir)/interop/UnityEngine.UI.dll" Private="false" />
     <Reference Include="UnityEngine.UIModule" HintPath="$(BepInExDir)/interop/UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="UnityEngine.TextCoreFontEngineModule" HintPath="$(BepInExDir)/interop/UnityEngine.TextCoreFontEngineModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextCoreTextEngineModule" HintPath="$(BepInExDir)/interop/UnityEngine.TextCoreTextEngineModule.dll" Private="false" />
     <EmbeddedResource Include="../../assets/overlay.html" LogicalName="RestartCounter.overlay.html" />
+    <EmbeddedResource Include="../../assets/overlay.js" LogicalName="RestartCounter.overlay.js" />
+    <EmbeddedResource Include="../../assets/overlay-refresh.js" LogicalName="RestartCounter.overlay-refresh.js" />
   </ItemGroup>
 
   <Target Name="ValidateGameReferences" BeforeTargets="ResolveReferences">
